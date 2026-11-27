@@ -119,7 +119,6 @@ InspectorとNDMFビルドレポートでは、同種のBone Proxy・物理系の
 
 VCC／ALCOMで導入した場合は、同じプロジェクトの管理画面から本パッケージのバージョンを更新してください。更新内容は[CHANGELOG](CHANGELOG.md)、配布物は[Releases](https://github.com/honomin3/armature-scale-sync/releases)で確認できます。不具合は[Issues](https://github.com/honomin3/armature-scale-sync/issues)へ、使用バージョン・操作手順・診断コードを添えて報告してください。個人のアバターデータや資格情報を公開する必要はありません。
 
-公開連絡先：**honomin3@gmail.com**。
 
 ## ライセンスと制限
 

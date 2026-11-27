@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 — 2026-11-27
+
+- Remove optional personal contact details from the package and repository README.
+- Keep scaling behavior unchanged from 1.0.0.
+
 ## 1.0.0 — 2026-11-27
 
 - Provide Japanese installation and usage instructions in the package and public repository README.
