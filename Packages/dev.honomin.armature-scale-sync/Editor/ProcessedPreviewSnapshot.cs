@@ -14,18 +14,20 @@ using Object = UnityEngine.Object;
 
 namespace Honomin.ArmatureScaleSync.Editor
 {
-    /// <summary>One real NDMF output, with an explicitly owned Scene and transient assets.</summary>
+    /// <summary>Explicit Scene-instance processing only; never a Prefab editing preview.</summary>
     internal sealed class ProcessedPreviewSnapshot : IDisposable
     {
+        private static readonly HashSet<ProcessedPreviewSnapshot> active = new HashSet<ProcessedPreviewSnapshot>();
         private readonly HashSet<Object> assets = new HashSet<Object>();
-        private readonly Dictionary<int, GameObject> sourceByCloneId = new Dictionary<int, GameObject>();
-        private IObjectRegistry registry;
+        internal static int ActiveCount => active.Count;
         internal Scene Scene { get; private set; }
         internal GameObject Root { get; private set; }
         internal double ElapsedMilliseconds { get; private set; }
 
         internal static ProcessedPreviewSnapshot Create(GameObject source)
         {
+            // Guard before cloning, allocating a Scene or creating asset storage.
+            PrefabModePolicy.RequireSceneMode();
             if (!source || EditorUtility.IsPersistent(source))
                 throw new ArgumentException("Preview requires an authoring instance.", nameof(source));
             var snapshot = new ProcessedPreviewSnapshot();
@@ -36,19 +38,24 @@ namespace Honomin.ArmatureScaleSync.Editor
             try
             {
                 snapshot.Scene = EditorSceneManager.NewPreviewScene();
+                active.Add(snapshot);
                 snapshot.Root = Object.Instantiate(source);
                 snapshot.Root.name = source.name;
                 snapshot.Root.hideFlags = HideFlags.HideAndDontSave;
                 SceneManager.MoveGameObjectToScene(snapshot.Root, snapshot.Scene);
-                snapshot.CaptureSourceIdentities(source);
+                var inputCopies = PreviewAssetStorage.CopyGraph(snapshot.Root, asset => !EditorUtility.IsPersistent(asset), snapshot.assets);
+                snapshot.Root.AddComponent<PreviewInputRegistration>().Copies = inputCopies;
                 var platform = PlatformRegistry.GetPrimaryPlatformForAvatar(snapshot.Root) ?? GenericPlatform.Instance;
-                BuildContext context;
-                using (new OverrideTemporaryDirectoryScope(null))
-                    context = AvatarProcessor.ProcessAvatar(snapshot.Root, platform);
-                snapshot.registry = context.ObjectRegistry;
-                if (!context.Successful)
-                    throw new InvalidOperationException("The processed preview reported build errors. See the NDMF diagnostics.");
-                // Avatar cameras must not start unrelated Editor camera rendering.
+                using (var storage = new PreviewAssetStorage())
+                using (PreviewAssetSaveGuard.Protect(storage))
+                {
+                    BuildContext context;
+                    using (new OverrideTemporaryDirectoryScope(storage.Path))
+                        context = AvatarProcessor.ProcessAvatar(snapshot.Root, platform);
+                    if (!context.Successful)
+                        throw new InvalidOperationException("The processed preview reported build errors. See the NDMF diagnostics.");
+                    PreviewAssetStorage.CopyGraph(snapshot.Root, asset => storage.Owns(AssetDatabase.GetAssetPath(asset)), snapshot.assets, context.ObjectRegistry);
+                }
                 foreach (var camera in snapshot.Root.GetComponentsInChildren<Camera>(true)) camera.enabled = false;
                 return snapshot;
             }
@@ -60,8 +67,6 @@ namespace Honomin.ArmatureScaleSync.Editor
             }
             finally
             {
-                // Only new, nonpersistent assets reachable from this output are ours.
-                // Protect pre-existing procedural assets as well as saved source assets.
                 snapshot.CollectAssets(protectedObjects);
                 timer.Stop();
                 snapshot.ElapsedMilliseconds = timer.Elapsed.TotalMilliseconds;
@@ -71,49 +76,23 @@ namespace Honomin.ArmatureScaleSync.Editor
         private void CollectAssets(HashSet<int> protectedObjects)
         {
             if (!Root) return;
-            // Unity's CollectDependencies can omit transient build assets. Use
-            // the same public graph traversal as NDMF's own serializer.
             foreach (var asset in Root.ReferencedAssets(traverseSaved: false, includeScene: false))
                 if (asset && !(asset is GameObject) && !(asset is Component)
                     && !EditorUtility.IsPersistent(asset) && !protectedObjects.Contains(asset.GetInstanceID()))
                     assets.Add(asset);
         }
-
-        private void CaptureSourceIdentities(GameObject source)
+        internal static void DisposeAll()
         {
-            var originals = source.GetComponentsInChildren<Transform>(true);
-            var copies = Root.GetComponentsInChildren<Transform>(true);
-            if (originals.Length != copies.Length) return;
-            for (var i = 0; i < originals.Length; i++)
-            {
-                sourceByCloneId[copies[i].gameObject.GetInstanceID()] = originals[i].gameObject;
-                var originalComponents = originals[i].GetComponents<Component>();
-                var copiedComponents = copies[i].GetComponents<Component>();
-                if (originalComponents.Length != copiedComponents.Length) continue;
-                for (var c = 0; c < originalComponents.Length; c++)
-                    if (originalComponents[c] && copiedComponents[c]
-                        && originalComponents[c].GetType() == copiedComponents[c].GetType())
-                        sourceByCloneId[copiedComponents[c].GetInstanceID()] = originals[i].gameObject;
-            }
+            foreach (var snapshot in active.ToArray()) snapshot.Dispose();
         }
-
-        internal GameObject SourceFor(Object output)
-        {
-            if (!output) return null;
-            var origin = registry?.GetReference(output, false)?.Object ?? output;
-            if (ReferenceEquals(origin, null)) return null;
-            return sourceByCloneId.TryGetValue(origin.GetInstanceID(), out var source) && source ? source : null;
-        }
-
         public void Dispose()
         {
             if (Scene.IsValid()) EditorSceneManager.ClosePreviewScene(Scene);
+            active.Remove(this);
             Scene = default;
             Root = null;
             foreach (var asset in assets) if (asset) Object.DestroyImmediate(asset);
             assets.Clear();
-            sourceByCloneId.Clear();
-            registry = null;
         }
     }
 }

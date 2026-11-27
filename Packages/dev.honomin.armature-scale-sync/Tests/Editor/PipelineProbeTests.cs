@@ -4,6 +4,7 @@ using Honomin.ArmatureScaleSync.Editor;
 using nadena.dev.ndmf;
 using nadena.dev.ndmf.animator;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -21,12 +22,14 @@ namespace Honomin.ArmatureScaleSync.Tests
     [RunsOnAllPlatforms]
     public sealed class BeforeScaleProbe : Plugin<BeforeScaleProbe>
     {
+        internal static int Executions;
         public override string QualifiedName => "dev.honomin.armature-scale-sync.tests.before-scale";
         protected override void Configure()
         {
             InPhase(BuildPhase.Transforming).AfterPlugin("nadena.dev.modular-avatar").BeforePlugin("dev.honomin.armature-scale-sync")
                 .Run("Observe real MA output before ASS", ctx =>
                 {
+                    Executions++;
                     if (!ctx.AvatarRootObject.name.StartsWith("SyntheticAvatar"))
                         return;
                     var state = ctx.GetState<ProbeState>();
@@ -63,6 +66,7 @@ namespace Honomin.ArmatureScaleSync.Tests
     [RunsOnAllPlatforms]
     public sealed class ReplacementProbe : Plugin<ReplacementProbe>
     {
+        internal static int ContainerCalls;
         public override string QualifiedName => "dev.honomin.armature-scale-sync.tests.replace";
         protected override void Configure()
         {
@@ -72,6 +76,20 @@ namespace Honomin.ArmatureScaleSync.Tests
                     var request = ctx.AvatarRootObject.GetComponent<ReplacementRequest>();
                     if (!request)
                         return;
+                    if (request.PreviewUpstreamScale) { Object.DestroyImmediate(request); return; }
+                    if (request.RequireAssetContainer)
+                    {
+                        ContainerCalls++;
+                        var renderer = ctx.AvatarRootObject.GetComponentsInChildren<SkinnedMeshRenderer>(true).First(r => r.name == "Body");
+                        var mesh = Object.Instantiate(renderer.sharedMesh);
+                        AssetDatabase.AddObjectToAsset(mesh, ctx.AssetContainer);
+                        ObjectRegistry.RegisterReplacedObject(renderer.sharedMesh, mesh);
+                        renderer.sharedMesh = mesh;
+                        if (request.FailAfterAssetCreation)
+                            ErrorReport.ReportError(ScaleLocalization.Messages, ErrorSeverity.Error, "ass.title", "SYNTHETIC_CONTAINER_FAILURE");
+                        Object.DestroyImmediate(request);
+                        return;
+                    }
                     if (request.CloneRendererAssets)
                     {
                         foreach (var renderer in ctx.AvatarRootObject.GetComponentsInChildren<SkinnedMeshRenderer>(true))

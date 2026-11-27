@@ -65,6 +65,7 @@ namespace Honomin.ArmatureScaleSync.Tests
                 editor = UnityEditor.Editor.CreateEditor(declaration);
                 var ui = editor.CreateInspectorGUI();
                 Assert.That(ui.Query<HelpBox>().ToList().Any(b => b.text.Contains("PREVIEW_PREFAB_MODE")), Is.True);
+                Assert.That(ui.Query<HelpBox>().ToList().Any(b => b.text.Contains(ScaleLocalization.T(PrefabModePolicy.SceneOnlyMessage))), Is.True);
                 Assert.That(declaration.transform.localScale, Is.EqualTo(Vector3.one));
                 Assert.That(stage.scene.isDirty, Is.False);
                 CollectionAssert.AreEqual(before, File.ReadAllBytes(path));

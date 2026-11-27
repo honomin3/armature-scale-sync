@@ -27,6 +27,39 @@ namespace Honomin.ArmatureScaleSync.Tests
         }
 
         [Test, Category("DIAGNOSTICS_UI")]
+        public void BuildReportsGroupRepeatedGuidanceAndKeepEveryReasonAndReference()
+        {
+            using (var fixture = new SyntheticAvatar())
+            {
+                fixture.Scale(fixture.Hips, .9f);
+                for (var i = 0; i < 20; i++)
+                {
+                    Proxy(fixture, "Proxy" + i);
+                    SyntheticAvatar.Child(fixture.Chest, "Dynamics" + i).gameObject.AddComponent<UnityEngine.Animations.PositionConstraint>();
+                }
+                fixture.Build();
+                var report = fixture.LastBuildContext.ErrorReport;
+                foreach (var code in new[] { "PROXY_SCALE", "DYNAMICS" })
+                {
+                    var errors = report.Errors.Where(e => e.TheError.ToMessage().Contains(code)).ToArray();
+                    Assert.That(errors.Length, Is.EqualTo(1), "The actual NDMF report must not create one card per affected object.");
+                    var error = (nadena.dev.ndmf.SimpleError)errors.Single().TheError;
+                    Assert.That(error.Severity, Is.EqualTo(nadena.dev.ndmf.ErrorSeverity.NonFatal));
+                    Assert.That(error.References.Length, Is.EqualTo(20));
+                    var ui = error.CreateVisualElement(report);
+                    var details = ui.Q<Foldout>("ass-diagnostics-" + code);
+                    Assert.That(details, Is.Not.Null);
+                    Assert.That(details.value, Is.False);
+                    Assert.That(ui.Query<HelpBox>().ToList().Count(b => !InFoldout(b)), Is.EqualTo(1));
+                    Assert.That(details.Query<ObjectField>().ToList().Count, Is.EqualTo(20));
+                    Assert.That(details.Query<HelpBox>().ToList().Count, Is.EqualTo(20), "Every individual reason must remain available.");
+                    StringAssert.Contains("20", error.ToMessage());
+                }
+                Assert.That(fixture.Hips.localScale, Is.EqualTo(Vector3.one));
+            }
+        }
+
+        [Test, Category("DIAGNOSTICS_UI")]
         public void RepeatedProxyWarningsStartCollapsedAndRetainEveryReasonAndObject()
         {
             using (var fixture = new SyntheticAvatar())
@@ -60,7 +93,7 @@ namespace Honomin.ArmatureScaleSync.Tests
                         group.value = true;
                         CollectionAssert.AreEquivalent(code == "DYNAMICS" ? dynamics : proxies.Select(p => p.transform), group.Query<ObjectField>().ToList().Select(f => f.value));
                         foreach (var diagnostic in original.Diagnostics.Where(d => d.Code == code))
-                            Assert.That(group.Query<HelpBox>().ToList().Any(b => b.text == diagnostic.Code + ": " + diagnostic.Message), Is.True);
+                            Assert.That(group.Query<HelpBox>().ToList().Any(b => b.text == diagnostic.Code + ": " + ScaleLocalization.T(diagnostic.Message)), Is.True);
                     }
                     var rebuiltUi = editor.CreateInspectorGUI();
                     Assert.That(rebuiltUi.Query<Foldout>().ToList().Where(f => f.name.StartsWith("ass-diagnostics-")).All(f => f.value), Is.True, "Open details should remain open when the Inspector is rebuilt.");

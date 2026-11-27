@@ -9,6 +9,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
 namespace Honomin.ArmatureScaleSync.Tests
@@ -54,10 +55,11 @@ namespace Honomin.ArmatureScaleSync.Tests
         }
         [Serializable] private sealed class Result
         {
-            public string phase, status, preview_status, reason;
+            public string phase, status, preview_status, reason, preview_mode;
+            public int actual_avatar_passes, foreign_pass_calls, processed_snapshots;
             public bool transforms_unchanged, overrides_unchanged, assets_unchanged, scene_clean;
             public float max_vertex_error;
-            public int native_scene_view_frames, native_colored_pixels;
+            public int native_scene_view_frames, native_colored_pixels, native_mouse_downs;
             public bool prefab_source_unchanged, camera_scopes_restored;
             public bool prefab_stage_expected, prefab_stage_open;
         }
@@ -79,6 +81,32 @@ namespace Honomin.ArmatureScaleSync.Tests
                 Path.Combine(directory, phase + "-ready.json"), "{\"ready\":true}");
             SceneView.RepaintAll();
             EditorApplication.QueuePlayerLoopUpdate();
+        }
+
+        [Serializable] private sealed class FontCheckpointResult
+        {
+            public int before, after;
+            public int reload_before, reload_after;
+            public bool previous_font_alive, reused;
+        }
+        public static string FontCheckpoint(string directory, bool beforeReload)
+        {
+            var key = ReloadKey + ".font";
+            var priorId = SessionState.GetInt(key, 0);
+            var previousAlive = EditorUtility.InstanceIDToObject(priorId) is UnityEngine.TextCore.Text.FontAsset;
+            var language = ScaleLocalization.Language;
+            ScaleLocalization.Language = "ja-jp";
+            var element = new VisualElement();
+            ScaleLocalization.ApplyFont(element);
+            var font = element.style.unityFontDefinition.value.fontAsset;
+            var id = font ? font.GetInstanceID() : 0;
+            ScaleLocalization.Language = language;
+            var generation = SessionState.GetInt(ReloadKey + ".count", 0);
+            if (beforeReload) { SessionState.SetInt(key, id); SessionState.SetInt(key + ".generation", generation); }
+            var result = new FontCheckpointResult { before = priorId, after = id, previous_font_alive = previousAlive, reused = id != 0 && priorId == id,
+                reload_before = SessionState.GetInt(key + ".generation", 0), reload_after = generation };
+            File.WriteAllText(Path.Combine(directory, beforeReload ? "font-before.json" : "font-after.json"), JsonUtility.ToJson(result, true));
+            return beforeReload ? "Recorded live Japanese font before reload" : "Observed Japanese font after actual reload";
         }
 
         public static string Prepare(string directory, float multiplier = 1.2f)
@@ -165,6 +193,23 @@ namespace Honomin.ArmatureScaleSync.Tests
             EditorApplication.QueuePlayerLoopUpdate();
         }
 
+        // Observe native Unity authoring rendering; never create a processing proxy.
+        private static void SampleNative(Camera camera, Result result)
+        {
+            var target = camera.activeTexture ? camera.activeTexture : camera.targetTexture;
+            if (!target) return;
+            var previous = RenderTexture.active;
+            var image = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            try
+            {
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0); image.Apply();
+                result.native_scene_view_frames++;
+                result.native_colored_pixels = image.GetPixels32().Count(p => p.b > 150 && p.b > p.g + 20 && p.b > p.r + 30);
+            }
+            finally { RenderTexture.active = previous; Object.DestroyImmediate(image); }
+        }
+
         private static IEnumerator NativePicking(string directory)
         {
             var state = Read(directory);
@@ -175,47 +220,38 @@ namespace Honomin.ArmatureScaleSync.Tests
             var view = SceneView.lastActiveSceneView;
             var oldPivot = view.pivot; var oldRotation = view.rotation; var oldSize = view.size; var oldOrtho = view.orthographic;
             var oldSelection = Selection.objects;
-            var result = new Result { phase = "native-picking", status = "FAIL", preview_status = "FAIL", prefab_stage_expected = true };
-            Action<Camera, GameObject> rendered = null;
+            var builds = BeforeScaleProbe.Executions;
+            var foreign = ReplacementProbe.ContainerCalls;
+            var visibility = source.GetComponentsInChildren<Renderer>(true).ToDictionary(r => r, r => r.forceRenderingOff);
+            var result = new Result { phase = "native-picking", status = "FAIL", preview_status = "FAIL", prefab_stage_expected = true, preview_mode = "prefab-authoring-only" };
+            Camera.CameraCallback rendered = null;
+            Action<SceneView> input = window =>
+            {
+                if (window == view && Event.current.type == EventType.MouseDown && Event.current.button == 0)
+                    result.native_mouse_downs++;
+            };
             try
             {
-                var deadline = EditorApplication.timeSinceStartup + 10;
-                while (!PrefabBuildPreview.Output && EditorApplication.timeSinceStartup < deadline) { view.Repaint(); yield return null; }
-                if (!PrefabBuildPreview.Output) throw new InvalidOperationException("Owned preview did not build: " + PrefabBuildPreview.Failure);
-                for (var i = 0; i < 5; i++) { view.Repaint(); yield return null; }
-                var body = PrefabBuildPreview.Output.GetComponentsInChildren<SkinnedMeshRenderer>(true).Single(r => r.name == "Body");
+                var body = source.GetComponentsInChildren<SkinnedMeshRenderer>(true).Single(r => r.name == "Body");
                 var vertices = SyntheticAvatar.Vertices(body);
                 var center = vertices.Aggregate(Vector3.zero, (a, b) => a + b) / vertices.Length;
-                if (center.x <= .3f) throw new InvalidOperationException("The click must lie outside the original triangle footprint.");
-                view.orthographic = true;
-                view.LookAtDirect(center, Quaternion.Euler(0, 180, 0), .5f);
+                view.orthographic = true; view.LookAtDirect(center, Quaternion.Euler(0, 180, 0), .5f);
                 Selection.objects = Array.Empty<Object>();
-                rendered = (camera, output) =>
+                SceneView.beforeSceneGui += input;
+                rendered = camera =>
                 {
-                    if (camera != view.camera || output != PrefabBuildPreview.Output) return;
-                    var target = camera.activeTexture ? camera.activeTexture : camera.targetTexture;
-                    if (!target) return;
-                    var previous = RenderTexture.active;
-                    var image = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
-                    try
-                    {
-                        RenderTexture.active = target;
-                        image.ReadPixels(new Rect(0, 0, image.width, image.height), 0, 0);
-                        image.Apply();
-                        result.native_scene_view_frames++;
-                        result.native_colored_pixels = image.GetPixels32().Count(p => p.b > 150 && p.b > p.g + 20 && p.b > p.r + 30);
-                        if (result.native_colored_pixels > 20)
-                            File.WriteAllText(Path.Combine(directory, "native-picking-ready.json"), "{\"ready\":true,\"blue_pixels\":" + result.native_colored_pixels + "}");
-                    }
-                    finally { RenderTexture.active = previous; Object.DestroyImmediate(image); }
+                    if (camera != view.camera) return;
+                    SampleNative(camera, result);
+                    if (result.native_colored_pixels > 20)
+                        File.WriteAllText(Path.Combine(directory, "native-picking-ready.json"), "{\"ready\":true,\"blue_pixels\":" + result.native_colored_pixels + "}");
                 };
-                PrefabBuildPreview.FrameRendered += rendered;
-                deadline = EditorApplication.timeSinceStartup + 120;
+                Camera.onPostRender += rendered;
+                var deadline = EditorApplication.timeSinceStartup + 120;
                 var settled = 0;
                 while (settled < 3 && EditorApplication.timeSinceStartup < deadline)
                 {
                     var candidate = Selection.activeGameObject;
-                    var matches = candidate && candidate.scene == source.scene && (candidate == source || candidate.transform.IsChildOf(source.transform));
+                    var matches = result.native_mouse_downs > 0 && candidate && candidate.scene == source.scene && (candidate == source || candidate.transform.IsChildOf(source.transform));
                     settled = matches ? settled + 1 : 0;
                     view.Repaint(); yield return null;
                 }
@@ -226,18 +262,23 @@ namespace Honomin.ArmatureScaleSync.Tests
                 result.overrides_unchanged = Overrides(Root(state)) == state.overrides;
                 result.assets_unchanged = state.assets.All(a => Hash(a.path) == a.sha256);
                 result.scene_clean = !stage.scene.isDirty;
-                result.camera_scopes_restored = PrefabBuildPreview.ActiveCameraScopes == 0;
+                result.camera_scopes_restored = visibility.All(pair => pair.Key && pair.Key.forceRenderingOff == pair.Value);
+                result.actual_avatar_passes = BeforeScaleProbe.Executions - builds;
+                result.foreign_pass_calls = ReplacementProbe.ContainerCalls - foreign;
+                result.processed_snapshots = ProcessedPreviewSnapshot.ActiveCount;
                 var authoringSelection = selected && selected.scene == source.scene && (selected == source || selected.transform.IsChildOf(source.transform));
-                if (authoringSelection && result.native_colored_pixels > 20 && result.prefab_stage_open && result.prefab_source_unchanged
-                    && result.transforms_unchanged && result.overrides_unchanged && result.assets_unchanged && result.scene_clean && result.camera_scopes_restored)
+                if (result.native_mouse_downs > 0 && authoringSelection && result.native_colored_pixels > 20 && result.prefab_stage_open && result.prefab_source_unchanged
+                    && result.transforms_unchanged && result.overrides_unchanged && result.assets_unchanged && result.scene_clean && result.camera_scopes_restored
+                    && result.actual_avatar_passes == 0 && result.foreign_pass_calls == 0 && result.processed_snapshots == 0)
                     result.status = result.preview_status = "PASS";
-                result.reason = authoringSelection ? "OS mouse selected authoring object " + selected.name + "; stable across three Editor turns; the observer never assigned a selection."
-                    : "No matching authoring selection observed from OS input. Last selection=" + (selected ? selected.name + "; scene=" + selected.scene.name : "<none>");
+                result.reason = result.native_mouse_downs > 0 && authoringSelection ? "Observed Scene View mouse input selected native authoring object " + selected.name + "; stable across three Editor turns; the observer never assigned a selection after initialization."
+                    : "No matching authoring selection observed from OS input.";
                 File.WriteAllText(Path.Combine(directory, "native-picking.json"), JsonUtility.ToJson(result, true));
             }
             finally
             {
-                if (rendered != null) PrefabBuildPreview.FrameRendered -= rendered;
+                SceneView.beforeSceneGui -= input;
+                if (rendered != null) Camera.onPostRender -= rendered;
                 Selection.objects = oldSelection.Where(o => o).ToArray();
                 view.orthographic = oldOrtho; view.LookAtDirect(oldPivot, oldRotation, oldSize);
             }
@@ -262,7 +303,7 @@ namespace Honomin.ArmatureScaleSync.Tests
             if (expectedPrefabStage == 0)
             {
                 report.reason = "The independently observed MA-only baseline returned to Main Stage after reload; measure the same natural transition without reopening.";
-                if (PrefabBuildPreview.Output || PrefabBuildPreview.ActiveCameraScopes != 0)
+                if (ProcessedPreviewSnapshot.ActiveCount != 0)
                 {
                     report.status = report.preview_status = "FAIL";
                     report.reason = "Prefab preview resources or camera overrides remained after the natural Stage transition.";
@@ -275,66 +316,43 @@ namespace Honomin.ArmatureScaleSync.Tests
             var beforeMesh = EditorJsonUtility.ToJson(sourceMesh);
             var renderers = previewRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             var hips = previewRoot.transform.Find("Armature/Hips");
-            var expected = renderers.ToDictionary(r => r.name, r => SyntheticAvatar.Vertices(r).Select(v => hips.position + (v - hips.position) * 1.2f).ToArray());
+            var expected = renderers.ToDictionary(r => r.name, r => SyntheticAvatar.Vertices(r).Select(v => hips.position + (v - hips.position) * (stage != null ? 1f : 1.2f)).ToArray());
+            report.preview_mode = stage != null ? "prefab-authoring-only" : "scene-ndmf-preview";
             var camera = SceneManager.GetSceneByPath(state.measurement).GetRootGameObjects().Single(g => g.name == "ASS Lifecycle Camera").GetComponent<Camera>();
             if (stage != null)
             {
-                var sampled = false;
-                Action<Camera, GameObject> onFrame = (renderedCamera, output) =>
+                var view = SceneView.lastActiveSceneView;
+                var builds = BeforeScaleProbe.Executions;
+                var foreign = ReplacementProbe.ContainerCalls;
+                var visibility = renderers.ToDictionary(r => r, r => r.forceRenderingOff);
+                Camera.CameraCallback onFrame = renderedCamera =>
                 {
-                    if (PrefabBuildPreview.Source != previewRoot
-                        || (renderedCamera.overrideSceneCullingMask & EditorSceneManager.GetSceneCullingMask(output.scene)) == 0) return;
-                    try
-                    {
-                        report.native_scene_view_frames++;
-                        foreach (var renderer in output.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                            report.max_vertex_error = Mathf.Max(report.max_vertex_error,
-                                expected[renderer.name].Zip(SyntheticAvatar.Vertices(renderer), Vector3.Distance).Max());
-                        var target = renderedCamera.activeTexture ? renderedCamera.activeTexture : renderedCamera.targetTexture;
-                        if (target)
-                        {
-                            var previous = RenderTexture.active;
-                            Texture2D image = null;
-                            try
-                            {
-                                RenderTexture.active = target;
-                                image = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
-                                image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
-                                image.Apply();
-                                report.native_colored_pixels = image.GetPixels32().Count(p => p.b > 150 && p.b > p.g + 20 && p.b > p.r + 30);
-                            }
-                            finally
-                            {
-                                RenderTexture.active = previous;
-                                if (image) Object.DestroyImmediate(image);
-                            }
-                        }
-                        sampled = report.native_colored_pixels > 0;
-                    }
-                    catch (Exception exception)
-                    {
-                        report.preview_status = "FAIL";
-                        report.reason = exception.GetType().Name + ": " + exception.Message;
-                    }
+                    if (!view || renderedCamera != view.camera) return;
+                    foreach (var renderer in renderers)
+                        report.max_vertex_error = Mathf.Max(report.max_vertex_error,
+                            expected[renderer.name].Zip(SyntheticAvatar.Vertices(renderer), Vector3.Distance).Max());
+                    SampleNative(renderedCamera, report);
                 };
-                PrefabBuildPreview.FrameRendered += onFrame;
+                Camera.onPostRender += onFrame;
                 try
                 {
-                    SceneView.lastActiveSceneView?.Focus();
-                    for (var frame = 0; frame < 180 && !sampled && report.preview_status != "FAIL"; frame++)
+                    view?.Focus();
+                    for (var frame = 0; frame < 180 && report.native_colored_pixels == 0; frame++)
                     {
-                        SceneView.RepaintAll();
-                        EditorApplication.QueuePlayerLoopUpdate();
-                        yield return null;
+                        SceneView.RepaintAll(); EditorApplication.QueuePlayerLoopUpdate(); yield return null;
                     }
-                    if (!sampled && report.preview_status != "FAIL")
+                    report.actual_avatar_passes = BeforeScaleProbe.Executions - builds;
+                    report.foreign_pass_calls = ReplacementProbe.ContainerCalls - foreign;
+                    report.processed_snapshots = ProcessedPreviewSnapshot.ActiveCount;
+                    report.camera_scopes_restored = visibility.All(pair => pair.Key && pair.Key.forceRenderingOff == pair.Value);
+                    if (report.native_colored_pixels == 0 || report.actual_avatar_passes != 0
+                        || report.foreign_pass_calls != 0 || report.processed_snapshots != 0)
                     {
                         report.preview_status = "FAIL";
-                        report.reason = "No native Scene View raster/vertex sample from the maintained Prefab preview. " + PrefabBuildPreview.Failure;
+                        report.reason = "Prefab authoring requires native avatar pixels and zero avatar/foreign passes or processed snapshots.";
                     }
-                    report.camera_scopes_restored = PrefabBuildPreview.ActiveCameraScopes == 0;
                 }
-                finally { PrefabBuildPreview.FrameRendered -= onFrame; }
+                finally { Camera.onPostRender -= onFrame; }
             }
             else using (var capture = new PreviewCapture(previewRoot, camera))
             {
@@ -388,7 +406,7 @@ namespace Honomin.ArmatureScaleSync.Tests
             if (!System.Text.RegularExpressions.Regex.IsMatch(phase, "^[a-z-]+$")) throw new ArgumentException("Invalid checkpoint name");
             var stage = PrefabStageUtility.GetCurrentPrefabStage();
             File.WriteAllText(Path.Combine(directory, phase + "-mode.json"),
-                "{\"prefab_stage_open\":" + (stage != null ? "true" : "false") + ",\"ass_output_present\":" + (PrefabBuildPreview.Output ? "true" : "false") + "}");
+                "{\"prefab_stage_open\":" + (stage != null ? "true" : "false") + ",\"ass_output_present\":" + (ProcessedPreviewSnapshot.ActiveCount != 0 ? "true" : "false") + "}");
         }
         public static void ClosePrefab() => StageUtility.GoToMainStage();
         public static string RequestReload(string directory)

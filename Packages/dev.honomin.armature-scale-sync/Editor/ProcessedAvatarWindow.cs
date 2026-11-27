@@ -17,12 +17,20 @@ namespace Honomin.ArmatureScaleSync.Editor
         private RenderTexture texture;
         private Image image;
         private Label result;
+        private string resultMessage;
+        private bool resultIsError;
+        private bool languageRegistered;
+        private Button buildButton;
+        private HelpBox modeNotice;
+        private bool wasBlocked;
+
+        private void OnEnable() => EditorApplication.update += UpdateContext;
 
         [MenuItem("Tools/Armature Scale Sync/Inspect processed avatar…")]
         private static void ShowWindow() => Open(Selection.activeGameObject);
         internal static void Open(GameObject source)
         {
-            var window = GetWindow<ProcessedAvatarWindow>("Processed avatar");
+            var window = GetWindow<ProcessedAvatarWindow>(ScaleLocalization.T("Processed avatar"));
             window.source = source;
             window.CreateGUI();
             window.Show();
@@ -30,26 +38,53 @@ namespace Honomin.ArmatureScaleSync.Editor
         public void CreateGUI()
         {
             rootVisualElement.Clear();
+            titleContent = new GUIContent(ScaleLocalization.T("Processed avatar"));
+            ScaleLocalization.ApplyFont(rootVisualElement);
+            if (!languageRegistered)
+            {
+                languageRegistered = true;
+                ScaleLocalization.LanguageChanged += CreateGUI;
+            }
             var stylesheet = AssetDatabase.LoadAssetAtPath<StyleSheet>("Packages/dev.honomin.armature-scale-sync/Editor/Inspector.uss");
-            if (stylesheet)
+            if (stylesheet && !rootVisualElement.styleSheets.Contains(stylesheet))
                 rootVisualElement.styleSheets.Add(stylesheet);
-            rootVisualElement.Add(new HelpBox("Build a fresh processed view to verify fit, advanced scale, Bone Proxy placement and preview differences. Rebuild after changing settings.", HelpBoxMessageType.Info));
-            var field = new ObjectField("Avatar root") { objectType = typeof(GameObject), allowSceneObjects = true, value = source };
+            rootVisualElement.Add(ScaleLocalization.LanguageSelector());
+            rootVisualElement.Add(new HelpBox(ScaleLocalization.T("Build a fresh processed view to verify fit, advanced scale, Bone Proxy placement and preview differences. Rebuild after changing settings."), HelpBoxMessageType.Info));
+            var field = new ObjectField(ScaleLocalization.T("Avatar root")) { objectType = typeof(GameObject), allowSceneObjects = true, value = source };
             field.RegisterValueChangedCallback(e => source = e.newValue as GameObject);
             rootVisualElement.Add(field);
-            rootVisualElement.Add(new Button(BuildView) { text = "Build processed view" });
-            result = new Label();
+            modeNotice = new HelpBox(ScaleLocalization.T(PrefabModePolicy.SceneOnlyMessage), HelpBoxMessageType.Info);
+            rootVisualElement.Add(modeNotice);
+            buildButton = new Button(BuildView) { name = "ass-build-processed-view", text = ScaleLocalization.T("Build processed view") };
+            rootVisualElement.Add(buildButton);
+            result = new Label(resultIsError ? ScaleLocalization.ErrorMessage(resultMessage ?? "") : ScaleLocalization.T(resultMessage));
             rootVisualElement.Add(result);
-            image = new Image { scaleMode = UnityEngine.ScaleMode.ScaleToFit };
+            image = new Image { scaleMode = UnityEngine.ScaleMode.ScaleToFit, image = texture };
             image.AddToClassList("processed-image");
             rootVisualElement.Add(image);
+            UpdateContext();
+        }
+        private void UpdateContext()
+        {
+            var blocked = PrefabModePolicy.IsOpen;
+            if (blocked && snapshot != null) ClearView();
+            if (result != null && blocked != wasBlocked)
+                SetResult(blocked ? PrefabModePolicy.SceneOnlyMessage : "");
+            wasBlocked = blocked;
+            buildButton?.SetEnabled(!blocked);
+            if (modeNotice != null) modeNotice.style.display = blocked ? DisplayStyle.Flex : DisplayStyle.None;
         }
         private void BuildView()
         {
             ClearView();
+            if (PrefabModePolicy.IsOpen)
+            {
+                SetResult(PrefabModePolicy.SceneOnlyMessage);
+                return;
+            }
             if (!source || EditorUtility.IsPersistent(source))
             {
-                result.text = "Choose an avatar instance in a Scene.";
+                SetResult("Choose an avatar instance in a Scene.");
                 return;
             }
             try
@@ -92,9 +127,15 @@ namespace Honomin.ArmatureScaleSync.Editor
                     finally { nadena.dev.ndmf.preview.PreviewSession.ClearCameraOverride(camera); }
                 }
                 image.image = texture;
-                result.text = "Fresh processed build rendered in an isolated preview scene.";
+                SetResult("Fresh processed build rendered in an isolated preview scene.");
             }
-            catch (Exception e) { result.text = e.Message; ClearView(); }
+            catch (Exception e) { SetResult(e.Message, true); ClearView(); }
+        }
+        private void SetResult(string message, bool isError = false)
+        {
+            resultMessage = message;
+            resultIsError = isError;
+            result.text = isError ? ScaleLocalization.ErrorMessage(message) : ScaleLocalization.T(message);
         }
         private void ClearView()
         {
@@ -109,6 +150,6 @@ namespace Honomin.ArmatureScaleSync.Editor
                 texture = null;
             }
         }
-        private void OnDisable() => ClearView();
+        private void OnDisable() { EditorApplication.update -= UpdateContext; ScaleLocalization.LanguageChanged -= CreateGUI; languageRegistered = false; ClearView(); }
     }
 }

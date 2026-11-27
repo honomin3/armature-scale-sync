@@ -24,7 +24,7 @@ namespace Honomin.ArmatureScaleSync.Editor
             var prefabStage = preview ? PrefabStageUtility.GetCurrentPrefabStage() : null;
             if (prefabStage != null && root.scene == prefabStage.scene)
                 snapshot.Diagnostics.Add(new Diagnostic("PREVIEW_PREFAB_MODE", Severity.Warning, Id(root.transform),
-                    "Prefab Mode shows an automatically processed build preview after each change. Use Hierarchy to select a surface that cannot be picked in the preview."));
+                    PrefabModePolicy.SceneOnlyMessage));
             bool InScope(Component c)
             {
                 var avatar = nadena.dev.ndmf.runtime.RuntimeUtil.FindAvatarInParents(c.transform);
@@ -68,15 +68,22 @@ namespace Honomin.ArmatureScaleSync.Editor
                 mapped.Remove(bone);
                 snapshot.Diagnostics.Add(new Diagnostic("AMBIGUOUS", Severity.Warning, Id(bone), "MA exposes conflicting correspondence routes; inspect nested Merge Armature configuration."));
             }
-            foreach (var h in Components<HierarchicalBoneScale>())
+            var boneSettings = Components<HierarchicalBoneScale>();
+            if (boneSettings.Length > 0 && !sync)
+                snapshot.Diagnostics.Add(new Diagnostic("SETUP_ROOT_MISSING", Severity.Warning, Id(root.transform), ScaleSetupStatus.MissingRoot));
+            if (sync && boneSettings.Length == 0)
+                snapshot.Diagnostics.Add(new Diagnostic("SETUP_BONES_MISSING", Severity.Warning, Id(root.transform), ScaleSetupStatus.MissingBones));
+            foreach (var h in boneSettings)
             {
                 ctx?.Observe(h);
                 if (h.GetComponentInParent<ModularAvatarMergeArmature>(true))
                     snapshot.Diagnostics.Add(new Diagnostic("OUTFIT_COMPONENT", Severity.Warning, Id(h.transform), "HBS on an outfit bone can retain that bone during MA merging. Prefer body HBS and a root binding for independent rigs."));
-                if (!h.enabled || !h.ScaleEnabled || EditorOnly(h.transform))
+                if (!ScaleSetupStatus.Included(h))
                     continue;
                 snapshot.Settings.Add(new ScaleSetting { Bone = h.transform, Origin = Id(h.transform), Multiplier = Multiplier(h), Advanced = h.Mode == ScaleMode.Advanced });
             }
+            if (sync && boneSettings.Length > 0 && snapshot.Settings.Count == 0)
+                snapshot.Diagnostics.Add(new Diagnostic("SETUP_BONES_DISABLED", Severity.Warning, Id(root.transform), ScaleSetupStatus.DisabledBones));
             bool Included(ScaleBinding b) => sync == null || (sync.TargetKinds & b.Kind) != 0;
             if (sync != null)
             {
@@ -150,13 +157,6 @@ namespace Honomin.ArmatureScaleSync.Editor
             if (preview && (!PreviewSupport.SharedAvailable))
                 snapshot.Diagnostics.Add(new Diagnostic("PREVIEW_VERSION", Severity.Warning, Id(root.transform), PreviewSupport.Requirements));
             return snapshot;
-        }
-        private static bool EditorOnly(Transform t)
-        {
-            for (var p = t; p; p = p.parent)
-                if (p.CompareTag("EditorOnly"))
-                    return true;
-            return false;
         }
     }
 }

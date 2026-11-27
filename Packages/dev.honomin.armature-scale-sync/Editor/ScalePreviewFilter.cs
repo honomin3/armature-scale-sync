@@ -1,10 +1,14 @@
 // MIT License. Copyright (c) 2026 Armature Scale Sync contributors.
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using nadena.dev.ndmf.preview;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Honomin.ArmatureScaleSync.Editor
 {
@@ -20,6 +24,88 @@ namespace Honomin.ArmatureScaleSync.Editor
 
     internal sealed class ScalePreviewFilter : IRenderFilter
     {
+        private readonly ConditionalWeakTable<PreviewContext, Dictionary<GameObject, FrameState>> states
+            = new ConditionalWeakTable<PreviewContext, Dictionary<GameObject, FrameState>>();
+        private FrameState StateFor(GameObject root)
+        {
+            var context = PreviewContext.Instance;
+            var bucket = states.GetOrCreateValue(context);
+            if (!bucket.TryGetValue(root, out var state))
+            {
+                state = new FrameState(context.ShadowBoneManager, () => bucket.Remove(root));
+                bucket.Add(root, state);
+            }
+            return state;
+        }
+        // Run before MA and other transforming previews, so a repeated camera
+        // starts without our prior contribution while preserving upstream input.
+        internal sealed class RestoreFilter : IRenderFilter
+        {
+            private readonly ScalePreviewFilter owner;
+            internal RestoreFilter(ScalePreviewFilter owner) { this.owner = owner; }
+            public bool IsEnabled(ComputeContext context) => owner.IsEnabled(context);
+            public ImmutableList<RenderGroup> GetTargetGroups(ComputeContext context) => owner.GetTargetGroups(context);
+            public Task<IRenderFilterNode> Instantiate(RenderGroup group, IEnumerable<(Renderer, Renderer)> pairs, ComputeContext context)
+                => Task.FromResult<IRenderFilterNode>(new RestoreNode(owner.StateFor(group.GetData<GameObject>())));
+        }
+        private sealed class RestoreNode : IRenderFilterNode
+        {
+            private readonly FrameState state;
+            internal RestoreNode(FrameState state) { this.state = state; state.Retain(); }
+            public RenderAspects WhatChanged => RenderAspects.Shapes;
+            public void OnFrameGroup() => state.Restore();
+            public void Dispose() => state.Release();
+        }
+        private sealed class FrameState
+        {
+            private readonly Scene scene;
+            private readonly Transform marker;
+            private readonly Action remove;
+            private int references;
+            private (Transform Bone, Vector3 Input, Vector3 Output)[] applied = Array.Empty<(Transform, Vector3, Vector3)>();
+            internal FrameState(IShadowBoneManagerHandle manager, Action remove)
+            {
+                this.remove = remove;
+                scene = EditorSceneManager.NewPreviewScene();
+                var source = new GameObject("ASS preview pose checkpoint") { hideFlags = HideFlags.HideAndDontSave };
+                SceneManager.MoveGameObjectToScene(source, scene);
+                try { marker = manager.GetBone(source.transform); }
+                catch { EditorSceneManager.ClosePreviewScene(scene); throw; }
+            }
+            internal void Retain() => references++;
+            internal void Release()
+            {
+                if (--references != 0) return;
+                remove();
+                if (scene.IsValid()) EditorSceneManager.ClosePreviewScene(scene);
+                applied = Array.Empty<(Transform, Vector3, Vector3)>();
+            }
+            internal void Restore()
+            {
+                // The public shadow service resets this owned marker together
+                // with source poses. No private NDMF frame counter is required.
+                if (marker && marker.localPosition.Equals(Vector3.one))
+                    foreach (var write in applied)
+                        if (write.Bone && write.Bone.localScale.Equals(write.Output))
+                            write.Bone.localScale = write.Input;
+                if (marker) marker.localPosition = Vector3.zero;
+            }
+            internal void Apply((Transform Bone, Vector3 Factor)[] writes)
+            {
+                Restore(); // Also supports direct node execution without the early filter.
+                if (applied.Length != writes.Length) applied = new (Transform, Vector3, Vector3)[writes.Length];
+                for (var i = 0; i < writes.Length; i++)
+                {
+                    var write = writes[i];
+                    if (!write.Bone) continue;
+                    var input = write.Bone.localScale;
+                    var output = Vector3.Scale(input, write.Factor);
+                    applied[i] = (write.Bone, input, output);
+                    write.Bone.localScale = output;
+                }
+                if (marker) marker.localPosition = Vector3.one;
+            }
+        }
         internal static readonly TogglablePreviewNode Enable = TogglablePreviewNode.Create(() => "Armature Scale Sync", "dev.honomin.armature-scale-sync/preview", true);
         public IEnumerable<TogglablePreviewNode> GetPreviewControlNodes()
         {
@@ -61,7 +147,7 @@ namespace Honomin.ArmatureScaleSync.Editor
             }
             var writes=plan.Writes.Select(w=>(manager.GetBone(w.Key),w.Value)).ToArray();
             var proxies=plan.ProxyProjections.Select(p=>new BoneProxyDeltaPreview.Operation(p,manager.GetBone(p.Host),manager.GetBone(p.Target))).ToArray();
-            return Task.FromResult<IRenderFilterNode>(new Node(writes,proxies));
+            return Task.FromResult<IRenderFilterNode>(new Node(writes,proxies,StateFor(root)));
 #else
             return Task.FromResult<IRenderFilterNode>(new EmptyNode());
 #endif
@@ -75,28 +161,27 @@ namespace Honomin.ArmatureScaleSync.Editor
             }
         }
 
-        internal sealed class Node : IRenderFilterNode
+        private sealed class Node : IRenderFilterNode
         {
             private readonly (Transform Bone, Vector3 Factor)[] writes;
             private readonly BoneProxyDeltaPreview.Operation[] proxies;
-            internal Node((Transform, Vector3)[] writes, BoneProxyDeltaPreview.Operation[] proxies)
+            private readonly FrameState state;
+            internal Node((Transform, Vector3)[] writes, BoneProxyDeltaPreview.Operation[] proxies, FrameState state)
             {
                 this.writes = writes;
                 this.proxies = proxies;
+                this.state = state;
+                state.Retain();
             }
             public RenderAspects WhatChanged => RenderAspects.Shapes;
             public void OnFrameGroup()
             {
-                // NDMF synchronizes shared source poses at frame start. Compose with the current
-                // stage pose once per group, so prior public preview stages remain intact.
-                foreach (var write in writes)
-                    if (write.Bone)
-                        write.Bone.localScale = Vector3.Scale(write.Bone.localScale, write.Factor);
+                state.Apply(writes);
                 foreach (var proxy in proxies)
                     proxy.Apply();
             }
             public void Dispose()
-            { /* NDMF owns the borrowed shadows and renderer proxies. */
+            { state.Release(); /* NDMF owns the borrowed shadows and renderer proxies. */
             }
         }
     }

@@ -23,7 +23,7 @@ namespace Honomin.ArmatureScaleSync.Editor
             var result = new UnityScalePlan { RebaseAnimation = snapshot.RebaseAnimation };
             result.ProxyProjections.AddRange(snapshot.ProxyProjections);
             var transforms = context == null ? root.GetComponentsInChildren<Transform>(true) : context.GetComponentsInChildren<Transform>(root, true);
-            // A nested avatar is a separate build/preview scope.
+            // Keep the same outermost-avatar scope used by public NDMF RuntimeUtil and build processing.
             foreach (var t in transforms)
                 result.Objects[ModularAvatarAdapter.Id(t)] = t;
             var bones = transforms.Select(t => new Bone(ModularAvatarAdapter.Id(t), t == root.transform ? null : ModularAvatarAdapter.Id(t.parent))).ToArray();

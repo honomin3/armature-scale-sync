@@ -6,6 +6,9 @@ namespace Honomin.ArmatureScaleSync.Tests
     public sealed class ReplacementRequest : MonoBehaviour
     {
         public bool CloneRendererAssets;
+        public bool RequireAssetContainer;
+        public bool FailAfterAssetCreation;
+        public bool PreviewUpstreamScale;
         public string Path = "Armature/Hips";
     }
 }

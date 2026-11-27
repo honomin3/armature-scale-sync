@@ -38,9 +38,9 @@ namespace Honomin.ArmatureScaleSync.Editor
                     continue;
                 state.Bindings.Add(new ScaleBuildState.SavedBinding { Source = ObjectRegistry.GetReference(b.Source.gameObject), Target = ObjectRegistry.GetReference(b.Target.gameObject), Route = b.Route });
             }
-            foreach (var d in snapshot.Diagnostics)
-                if (state.ReportedDiagnostics.Add(d.Code + "|" + d.Severity + "|" + d.Target))
-                    ScaleDiagnostics.Report(d, context.AvatarRootObject.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => ModularAvatarAdapter.Id(t) == d.Target));
+            var objects = context.AvatarRootObject.GetComponentsInChildren<Transform>(true).ToDictionary(ModularAvatarAdapter.Id);
+            ScaleDiagnostics.Report(snapshot.Diagnostics.Where(d => state.ReportedDiagnostics.Add(d.Code + "|" + d.Severity + "|" + d.Target)),
+                d => objects.TryGetValue(d.Target, out var related) ? related : context.AvatarRootTransform);
             state.RebaseAnimation = snapshot.RebaseAnimation;
             state.Prepared = true;
         }
@@ -83,9 +83,8 @@ namespace Honomin.ArmatureScaleSync.Editor
                     snapshot.Bindings.Add(new TargetBinding { Source = source, Target = target, Route = target.IsChildOf(source) ? Route.Native : b.Route });
             }
             var plan = UnityScalePlan.Resolve(context.AvatarRootObject, snapshot);
-            foreach (var d in plan.Diagnostics)
-                if (state.ReportedDiagnostics.Add(d.Code + "|" + d.Severity + "|" + d.Target))
-                    ScaleDiagnostics.Report(d, plan.Objects.TryGetValue(d.Target, out var related) ? related : context.AvatarRootTransform);
+            ScaleDiagnostics.Report(plan.Diagnostics.Where(d => state.ReportedDiagnostics.Add(d.Code + "|" + d.Severity + "|" + d.Target)),
+                d => plan.Objects.TryGetValue(d.Target, out var related) ? related : context.AvatarRootTransform);
             foreach (var write in plan.Writes)
                 write.Key.localScale = Vector3.Scale(write.Key.localScale, write.Value);
             AnimatorScaleAdapter.Rebase(context.Extension<AnimatorServicesContext>(), plan);

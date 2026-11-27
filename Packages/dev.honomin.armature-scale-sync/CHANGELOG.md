@@ -2,10 +2,26 @@
 
 ## 1.0.0 — unreleased source candidate
 
+- Summarize repeated NDMF build guidance with counts and expandable per-object reasons; retain all diagnostic codes, severities and references.
+- Use an explicit Japanese TextCore font in hosted diagnostics, retain it across reloads and repair invalid font resources after Play Mode transitions.
+
+- Align Prefab Mode with the MA/NDMF authoring workflow: settings editing only, no initial build, edit-triggered build, custom preview or refresh button. Check appearance on Scene instances.
+- Block processed inspection while Prefab Mode is open, including direct command calls; release any previously opened inspection output on entry.
+
+- Preserve particles and other renderers without MeshFilters during explicit Scene-instance inspection; Prefab selection uses native Unity authoring objects.
+- Fixed Unity 2022.3 native clone assertions when copying Animator asset graphs for processed previews; preserved override clips and transition references.
+
+- Fix repeated Scene-camera rendering compounding a hierarchy multiplier within one Editor update; retain composition with earlier preview stages.
+- Fix explicit processed-inspection compatibility with passes requiring NDMF's asset container, while preserving source assets, unrelated unsaved edits and bounded temporary-asset cleanup.
+- Keep the Japanese UI font valid across script reloads without accumulating per-reload copies.
+- Add Japanese/English Editor UI, owned diagnostics, NDMF error cards and newly emitted Console messages, with a package-only preference.
+- Link root and bone settings with paths, enabled/excluded states and selection controls; refresh after component edits and Undo/Redo.
+- Diagnose missing, disabled-only and misplaced setup while preserving standalone bone processing and no-op behavior without bone multipliers.
+
 - Declare uniform or XYZ hierarchy scale on body bones and synchronize missing scale contributions to independent outfit rigs.
 - Integrate with Modular Avatar Merge Armature, Bone Proxy and Scale Adjuster through public APIs.
 - Correct scale animation on build clones while preserving original transforms, meshes and animation clips.
-- Provide NDMF shared preview, automatic Prefab Mode preview and a processed-avatar inspection window.
+- Provide NDMF shared preview, settings-only Prefab Mode and a processed-avatar inspection window.
 - Support explicit migration of existing Scene instance scale with Undo/Redo and Prefab overrides.
 - Summarize repeated Inspector warnings by reason and count, with expandable messages and related objects.
 - Report unsupported nonuniform, shear, ambiguous mapping and placement cases; retain advanced-scale warnings.

@@ -15,8 +15,42 @@ using UnityEngine.Rendering;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
+[assembly: nadena.dev.ndmf.ExportsPlugin(typeof(Honomin.ArmatureScaleSync.Tests.UpstreamPreviewProbe))]
 namespace Honomin.ArmatureScaleSync.Tests
 {
+    [nadena.dev.ndmf.RunsOnAllPlatforms]
+    public sealed class UpstreamPreviewProbe : nadena.dev.ndmf.Plugin<UpstreamPreviewProbe>
+    {
+        internal static float LastScale;
+        public override string QualifiedName => "dev.honomin.armature-scale-sync.tests.upstream-preview";
+        protected override void Configure() => InPhase(nadena.dev.ndmf.BuildPhase.Generating)
+            .Run("Synthetic upstream preview pose", _ => { }).PreviewingWith(new Filter());
+        private sealed class Filter : IRenderFilter
+        {
+            public ImmutableList<RenderGroup> GetTargetGroups(ComputeContext context) => context.GetAvatarRoots()
+                .Where(root => root && context.GetComponent<ReplacementRequest>(root)?.PreviewUpstreamScale == true)
+                .Select(root => RenderGroup.For(context.GetComponentsInChildren<Renderer>(root, true)).WithData(root, (a, b) => a == b)).ToImmutableList();
+            public Task<IRenderFilterNode> Instantiate(RenderGroup group, IEnumerable<(Renderer, Renderer)> pairs, ComputeContext context)
+                => Task.FromResult<IRenderFilterNode>(new Node(PreviewContext.Instance.ShadowBoneManager.GetBone(group.GetData<GameObject>().transform.Find("Armature/Hips"))));
+        }
+        private sealed class Node : IRenderFilterNode
+        {
+            private readonly Transform bone;
+            private int calls;
+            internal Node(Transform bone) { this.bone = bone; }
+            public RenderAspects WhatChanged => RenderAspects.Shapes;
+            public void OnFrameGroup()
+            {
+                if (!bone) return;
+                // Include an input equal to ASS's prior output: equality alone
+                // cannot distinguish an upstream write from a repeated camera.
+                LastScale = new[] { 1f, .9f, 1.1f }[calls++ % 3];
+                bone.localScale = Vector3.one * LastScale;
+            }
+            public void Dispose() { }
+        }
+    }
+
     internal sealed class PreviewCapture : IRenderFilter, IDisposable
     {
         private readonly GameObject root;
@@ -95,6 +129,7 @@ namespace Honomin.ArmatureScaleSync.Tests
             }
             Assert.Fail("NDMF preview did not produce the expected samples within 180 editor frames. preCull=" + PreCullCalls + "; groups=" + GroupCalls + "; captures=" + Calls);
         }
+        public void Render() => camera.Render();
         public void Dispose()
         {
             Camera.onPreCull -= CountPreCull;
@@ -109,6 +144,85 @@ namespace Honomin.ArmatureScaleSync.Tests
 
     public sealed class PreviewAcceptanceTests
     {
+        [UnityTest, Category("PREVIEW_001"), Category("PREVIEW_004"), Category("PREVIEW_CAMERA_REENTRY")]
+        public IEnumerator RepeatedCamerasComposeChangingUpstreamPosesIncludingEqualValues()
+        {
+            var scenes = UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount;
+            using (var f = new SyntheticAvatar())
+            {
+                f.Scale(f.Hips, .9f);
+                f.Root.AddComponent<ReplacementRequest>().PreviewUpstreamScale = true;
+                var baseline = SyntheticAvatar.Vertices(f.Body);
+                var pivot = f.Hips.position;
+                UpstreamPreviewProbe.LastScale = 0;
+                using (var capture = new PreviewCapture(f))
+                {
+                    // Capture can be ready before NDMF's asynchronous plugin
+                    // pipeline. Require the actual upstream+ASS output first;
+                    // every subsequent camera is still checked synchronously.
+                    yield return capture.WaitFor(() => UpstreamPreviewProbe.LastScale > 0
+                        && capture.Vertices.TryGetValue("Body", out var vertices)
+                        && Matches(baseline.Select(v => pivot + (v - pivot) * (.9f * UpstreamPreviewProbe.LastScale)).ToArray(), vertices));
+                    for (var turn = 0; turn < 3; turn++)
+                    {
+                        for (var camera = 0; camera < 6; camera++)
+                        {
+                            var previousCalls = capture.Calls;
+                            capture.Render();
+                            Assert.That(capture.Calls, Is.GreaterThan(previousCalls));
+                            var expected = baseline.Select(v => pivot + (v - pivot) * (.9f * UpstreamPreviewProbe.LastScale)).ToArray();
+                            TestContext.WriteLine("turn=" + turn + "; camera=" + camera + "; upstream=" + UpstreamPreviewProbe.LastScale
+                                + "; expected=" + string.Join(";", expected.Select(v => v.ToString("R")))
+                                + "; actual=" + string.Join(";", capture.Vertices["Body"].Select(v => v.ToString("R")))
+                                + "; poses=" + capture.Poses["Body"]);
+                            SyntheticAvatar.AssertVertices(expected, capture.Vertices["Body"]);
+                        }
+                        yield return null;
+                    }
+                }
+                Assert.That(f.Hips.localScale, Is.EqualTo(Vector3.one));
+            }
+            // The default Scene session also saw this fixture. Let its real
+            // invalidation/repaint retire that pipeline after the source is gone.
+            var deadline = EditorApplication.timeSinceStartup + 5;
+            while (UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount > scenes && EditorApplication.timeSinceStartup < deadline)
+            { ComputeContext.FlushInvalidates(); SceneView.RepaintAll(); yield return null; }
+            Assert.That(UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount, Is.EqualTo(scenes), "Owned pose checkpoints must be released with their preview nodes.");
+        }
+
+        [UnityTest, Category("PREVIEW_001"), Category("PREVIEW_004"), Category("PERF_001"), Category("PREVIEW_CAMERA_REENTRY")]
+        public IEnumerator RepeatedCameraRendersInOneEditorTurnKeepTheSameScale()
+        {
+            using (var f = new SyntheticAvatar())
+            {
+                f.Scale(f.Hips, .9f);
+                f.Hips.gameObject.AddComponent<ModularAvatarScaleAdjuster>().Scale = Vector3.one * 1.05f;
+                var source = f.Root.GetComponentsInChildren<Transform>(true).ToDictionary(t => t, t => EditorJsonUtility.ToJson(t));
+                var processed = f.Build();
+                var expected = SyntheticAvatar.Vertices(SyntheticAvatar.Renderer(processed, "Body"));
+                using (var capture = new PreviewCapture(f))
+                {
+                    yield return capture.WaitFor(() => capture.Vertices.ContainsKey("Body"));
+                    SyntheticAvatar.AssertVertices(expected, capture.Vertices["Body"]);
+                    // Scene GUI can draw several cameras/repaints between Editor updates.
+                    // Exercise the real pipeline repeatedly without manually resetting shadows.
+                    for (var turn = 0; turn < 3; turn++)
+                    {
+                        for (var render = 0; render < 6; render++)
+                        {
+                            var before = capture.Calls;
+                            capture.Render();
+                            Assert.That(capture.Calls, Is.GreaterThan(before), "Each real camera render must produce a fresh sample.");
+                            TestContext.WriteLine("turn=" + turn + "; render=" + render + "; poses=" + capture.Poses["Body"]);
+                            SyntheticAvatar.AssertVertices(expected, capture.Vertices["Body"]);
+                        }
+                        yield return null;
+                    }
+                }
+                foreach (var pair in source) Assert.That(EditorJsonUtility.ToJson(pair.Key), Is.EqualTo(pair.Value));
+            }
+        }
+
         [UnityTest, Category("PREVIEW_005")]
         public IEnumerator UniformProxyDeltaUsesMAPlacementAndMatchesTheRealBuild()
         {

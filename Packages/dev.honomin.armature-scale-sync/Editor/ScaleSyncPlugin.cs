@@ -13,15 +13,18 @@ namespace Honomin.ArmatureScaleSync.Editor
         public override string DisplayName => "Armature Scale Sync";
         protected override void Configure()
         {
+            var preview = new ScalePreviewFilter();
+            InPhase(BuildPhase.FirstChance).Run("Register owned preview input assets", PreviewInputRegistration.Register);
             InPhase(BuildPhase.Resolving).BeforePlugin("nadena.dev.modular-avatar")
-                .Run("Capture scale declarations and binding identities", BuildScaleApplier.Prepare);
+                .Run("Capture scale declarations and binding identities", BuildScaleApplier.Prepare)
+                .PreviewingWith(new ScalePreviewFilter.RestoreFilter(preview));
             InPhase(BuildPhase.Transforming)
                 .AfterPlugin("nadena.dev.modular-avatar")
                 .BeforePlugin("nadena.dev.modular-avatar.late-transform-stages")
                 .WithRequiredExtension(typeof(AnimatorServicesContext), sequence =>
                 {
                     sequence.Run("Apply hierarchical scale and rebase virtual curves", BuildScaleApplier.Apply)
-                        .PreviewingWith(new ScalePreviewFilter());
+                        .PreviewingWith(preview);
                 });
         }
     }
