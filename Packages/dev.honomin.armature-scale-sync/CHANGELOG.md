@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.0.0 — unreleased source candidate
+## 1.0.0 — 2026-11-27
+
+- Provide Japanese installation and usage instructions in the package and public repository README.
 
 - Summarize repeated NDMF build guidance with counts and expandable per-object reasons; retain all diagnostic codes, severities and references.
 - Use an explicit Japanese TextCore font in hosted diagnostics, retain it across reloads and repair invalid font resources after Play Mode transitions.

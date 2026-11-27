@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "status": "source-candidate",
   "owned_files": {
-    "Packages/dev.honomin.armature-scale-sync/CHANGELOG.md": "c91e36c72953a9c3fb2fdfcec6c3faf0ed8ce316903ec08a19e3ab8d23adfb53",
+    "Packages/dev.honomin.armature-scale-sync/CHANGELOG.md": "ead22400546f2b03696858cce82c20a784ef76b998bb22e84d15301dd964aa36",
     "Packages/dev.honomin.armature-scale-sync/CHANGELOG.md.meta": "e0a7e84318de8d7416aa142b744b8c734c703b1f3bec4b2b09dfd278b1fe76b7",
     "Packages/dev.honomin.armature-scale-sync/Core.meta": "2e73b713fc719d6acdf10bee1f79d64df482bfb9cf2843c77a3cde2f2b794c66",
     "Packages/dev.honomin.armature-scale-sync/Core/Honomin.ArmatureScaleSync.Core.asmdef": "4f03c9271404fafc089b5b2404da960ca0f9447e8223edfd01faebc81246b917",
@@ -63,7 +63,7 @@
     "Packages/dev.honomin.armature-scale-sync/LICENSE.meta": "6580905fb0c0003d5993c1ed5f6a75826367ab7a5a3fd2e9399530a71be72fb3",
     "Packages/dev.honomin.armature-scale-sync/NOTICE.md": "b3065b0444bae4085c0febf3e09551245ae255b1e258cde9b72b39ba9ccd96b6",
     "Packages/dev.honomin.armature-scale-sync/NOTICE.md.meta": "12262f72b1a41c41073b173f6a1a0f9d8232d79696a249a1bbc2e0274d512e48",
-    "Packages/dev.honomin.armature-scale-sync/README.md": "a39632184912ec01c555ea57d3046f42753d935009e0810a6c99071cd9638c4b",
+    "Packages/dev.honomin.armature-scale-sync/README.md": "4b422be7fb6906b6cea69755fe0760ce834244911978f83c9a1672c8e6324865",
     "Packages/dev.honomin.armature-scale-sync/README.md.meta": "68ae2edb60989f0d3c3d926c7a6b4188963b8a114349b2fc812593034ab5357a",
     "Packages/dev.honomin.armature-scale-sync/Runtime.meta": "f8efa2b948bdc2ef233efe8eaec80cfe67a8df77330271663a79ead509d65fb1",
     "Packages/dev.honomin.armature-scale-sync/Runtime/ArmatureScaleSync.cs": "ebdb89a12a97f06b5a0ff3c4968ad5e0af5fa7a6588e0a4d0621dd6f6f5a47cd",
@@ -128,6 +128,6 @@
   },
   "shared_files": {
     ".gitattributes": "96ae54cd6c7f08212559cae89b8a2f2e28fb6397d4da05c54490add32f57334b",
-    "README.md": "a3ab6688d3316bd72f996e9c2042733dde929c33c9a63824169fdcfbf6b1eca5"
+    "README.md": "9b91968b1f69d49c7235e38b28b5196965e992ffc7ceed8ab2a72f14526fc08e"
   }
 }
