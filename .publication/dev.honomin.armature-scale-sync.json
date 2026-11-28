@@ -1,9 +1,9 @@
 {
   "package": "dev.honomin.armature-scale-sync",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "status": "source-candidate",
   "owned_files": {
-    "Packages/dev.honomin.armature-scale-sync/CHANGELOG.md": "600a27da099adfbd9a56033505e29acd0c548d4623d5db8b20acc444cba1568e",
+    "Packages/dev.honomin.armature-scale-sync/CHANGELOG.md": "adf2cc80b57cc840290bbad4e169996606de211dff60f748fc6b66028c6a5656",
     "Packages/dev.honomin.armature-scale-sync/CHANGELOG.md.meta": "e0a7e84318de8d7416aa142b744b8c734c703b1f3bec4b2b09dfd278b1fe76b7",
     "Packages/dev.honomin.armature-scale-sync/Core.meta": "2e73b713fc719d6acdf10bee1f79d64df482bfb9cf2843c77a3cde2f2b794c66",
     "Packages/dev.honomin.armature-scale-sync/Core/Honomin.ArmatureScaleSync.Core.asmdef": "4f03c9271404fafc089b5b2404da960ca0f9447e8223edfd01faebc81246b917",
@@ -63,7 +63,7 @@
     "Packages/dev.honomin.armature-scale-sync/LICENSE.meta": "6580905fb0c0003d5993c1ed5f6a75826367ab7a5a3fd2e9399530a71be72fb3",
     "Packages/dev.honomin.armature-scale-sync/NOTICE.md": "b3065b0444bae4085c0febf3e09551245ae255b1e258cde9b72b39ba9ccd96b6",
     "Packages/dev.honomin.armature-scale-sync/NOTICE.md.meta": "12262f72b1a41c41073b173f6a1a0f9d8232d79696a249a1bbc2e0274d512e48",
-    "Packages/dev.honomin.armature-scale-sync/README.md": "27ba19b009bcf323131dd42e501c5ecb82a7e19b880a949b353e8888b4007858",
+    "Packages/dev.honomin.armature-scale-sync/README.md": "8a9e10411a9839f080f5da2d7c67fac00c0a315bcbe7c61a0a1690f9b38c3e2c",
     "Packages/dev.honomin.armature-scale-sync/README.md.meta": "68ae2edb60989f0d3c3d926c7a6b4188963b8a114349b2fc812593034ab5357a",
     "Packages/dev.honomin.armature-scale-sync/Runtime.meta": "f8efa2b948bdc2ef233efe8eaec80cfe67a8df77330271663a79ead509d65fb1",
     "Packages/dev.honomin.armature-scale-sync/Runtime/ArmatureScaleSync.cs": "ebdb89a12a97f06b5a0ff3c4968ad5e0af5fa7a6588e0a4d0621dd6f6f5a47cd",
@@ -123,11 +123,11 @@
     "Packages/dev.honomin.armature-scale-sync/Tests/SDK/Editor/Honomin.ArmatureScaleSync.SDKTests.asmdef.meta": "8e35b1d76a86179b8b610aea3d501a545d02703c8ae31c6c595fb9d539a01147",
     "Packages/dev.honomin.armature-scale-sync/Tests/SDK/Editor/SdkAcceptanceTests.cs": "85919b967a52c091726075ddcbe559c086b1128f9c78da9987e11f6365727b03",
     "Packages/dev.honomin.armature-scale-sync/Tests/SDK/Editor/SdkAcceptanceTests.cs.meta": "d3929003ca768293978a57c4f3982571825a130af9519cdf56658c9ddd17f029",
-    "Packages/dev.honomin.armature-scale-sync/package.json": "3064733881642f46744b24916804d6dbb55de526913910cc7c25d915f34a23ab",
+    "Packages/dev.honomin.armature-scale-sync/package.json": "340555b0734ea6d2409415417890901be12b28a2e3dc3146a859386f8f9574a0",
     "Packages/dev.honomin.armature-scale-sync/package.json.meta": "e68a279c0c930008a36f80b6ad8f972a2437788cf1d4565c1af7a7db9474327e"
   },
   "shared_files": {
     ".gitattributes": "96ae54cd6c7f08212559cae89b8a2f2e28fb6397d4da05c54490add32f57334b",
-    "README.md": "88dcc4abfffdaaaf6cbf1e29e93d471cedaa0ca627e289a87ed351d34c555c75"
+    "README.md": "3111ad37f365bfc1c5bcf53956bbc6c3bfd0933723b125bec0be4e6025750e8e"
   }
 }

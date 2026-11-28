@@ -4,14 +4,17 @@
 
 作者：**honomin3** ／ 配布元：**honomin3's Packages** ／ パッケージID：`dev.honomin.armature-scale-sync`
 
-## 動作環境
+## 必要な動作環境
 
 - Unity **2022.3.22f1** のVRChatアバタープロジェクト。
-- Modular Avatar（MA）**1.19.1以上・1.20未満**。
-- NDMF **1.15.1以上・1.16未満**。
-- 検証済みの組み合わせ：Windows／Unity 2022.3.22f1／VRChat SDK 3.10.6／MA 1.19.1／NDMF 1.15.1。
+- Modular Avatar（MA）**1.19.1以上**。
+- NDMF **1.15.1以上**。
 
-依存範囲内のすべてのバージョンや、すべてのアバター・外部ツールとの組み合わせを検証済みとはしていません。Unityの対応版は[VRChat公式案内](https://creators.vrchat.com/sdk/upgrade/current-unity-version/)も確認してください。
+### 動作確認済みの組み合わせ
+
+Windows／Unity **2022.3.22f1**／VRChat SDK **3.10.6**／MA **1.19.1**／NDMF **1.15.1**。
+
+必要な最低バージョンと、実際に動作確認したバージョンは別です。将来のすべてのバージョンや、すべてのアバター・外部ツールとの組み合わせを検証済みとはしていません。具体的な非互換が確認された場合は、修正や必要なバージョン制限で対応します。Unityの対応版は[VRChat公式案内](https://creators.vrchat.com/sdk/upgrade/current-unity-version/)も確認してください。
 
 ## 導入方法
 
