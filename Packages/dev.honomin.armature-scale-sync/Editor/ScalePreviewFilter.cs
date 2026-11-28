@@ -14,7 +14,7 @@ namespace Honomin.ArmatureScaleSync.Editor
 {
     internal static class PreviewSupport
     {
-        internal const string Requirements = "Shared preview requires the supported NDMF 1.15 and MA 1.19 public API families. See the package README for the exact verified stable profile.";
+        internal const string Requirements = "Shared preview requires NDMF 1.15.1 or later and MA 1.19.1 or later. See the package README for the exact tested versions.";
 #if ASS_SHARED_SHADOWS && ASS_MA_SHARED_SHADOWS
         internal const bool SharedAvailable=true;
 #else

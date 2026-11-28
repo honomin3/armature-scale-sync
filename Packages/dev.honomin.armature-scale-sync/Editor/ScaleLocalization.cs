@@ -237,7 +237,7 @@ namespace Honomin.ArmatureScaleSync.Editor
             ["Baseline scale multiplied by the declaration is zero or nonfinite. This bone was skipped."] = "基準スケールに倍率を掛けた結果が0または非有限値です。このボーンをスキップしました。",
             ["Nonuniform hierarchy scale creates shear at a rotated descendant. Verify processed vertices, skinning and physics."] = "階層の非均等倍率により、回転した子孫でシアーが生じます。処理後の頂点・スキニング・物理挙動を確認してください。",
             ["Hierarchy scaling affects a PhysBone, collider, contact or constraint. Validate its behavior on the processed avatar."] = "階層の倍率はPhysBone、Collider、Contact、Constraintに影響します。処理済みアバターで動作を確認してください。",
-            ["Shared preview requires the supported NDMF 1.15 and MA 1.19 public API families. See the package README for the exact verified stable profile."] = "共有プレビューには対応するNDMF 1.15系とMA 1.19系の公開APIが必要です。検証済みの安定版の組み合わせはパッケージのREADMEを確認してください。",
+            ["Shared preview requires NDMF 1.15.1 or later and MA 1.19.1 or later. See the package README for the exact tested versions."] = "共有プレビューにはNDMF 1.15.1以上とMA 1.19.1以上が必要です。実際に動作確認した版はパッケージのREADMEを確認してください。",
             ["Bone identity must be unique."] = "ボーンの識別子は一意である必要があります。",
             ["Declaration identity must be unique."] = "倍率設定の識別子は一意である必要があります。",
             ["Declaration bone is outside this hierarchy."] = "倍率設定のボーンがこの階層の外にあります。",

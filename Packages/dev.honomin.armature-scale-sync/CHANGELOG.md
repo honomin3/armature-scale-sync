@@ -3,6 +3,7 @@
 ## 1.0.2 — 2026-11-28
 
 - Remove speculative upper version bounds for MA and NDMF; retain MA >=1.19.1 and NDMF >=1.15.1 minimums.
+- Remove the corresponding preview assembly version cutoffs so future dependency versions do not disable preview solely because of their version number.
 - Document minimum requirements separately from the exact tested dependency combination.
 
 ## 1.0.1 — 2026-11-27
